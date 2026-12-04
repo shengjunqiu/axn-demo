@@ -17,11 +17,12 @@ export async function clickQuickTask(page: Page, label: string, task?: string) {
 /** 文书生成：从能力按钮选文书类型，再发送模板句。 */
 export async function clickDocTask(page: Page, name: string) {
   // 文书类型按钮只填模板句，回车发送后才开始生成
-  const bar = page.getByTestId('agent-capability-bar');
-  if (!(await bar.getByRole('button', { name, exact: true }).isVisible())) {
-    await openQuickTaskMenu(page, '文书生成智能体');
-  }
-  await bar.getByRole('button', { name, exact: true }).click();
+  const typeButton = page.getByTestId('agent-capability-bar').getByRole('button', { name, exact: true });
+  const invitation = page.locator('.axn-chips').getByRole('button', { name: '文书生成智能体', exact: true });
+  // 从文书库返回时，等助理完成挂载，再判断是否已召唤。
+  await expect(typeButton.or(invitation).first()).toBeVisible();
+  if (!(await typeButton.isVisible())) await invitation.click();
+  await typeButton.click();
   await expect(page.locator('.ant-sender-input')).toHaveValue(new RegExp(name));
   await page.locator('.ant-sender-input').press('Enter');
 }

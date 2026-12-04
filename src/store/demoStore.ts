@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useDocumentStore } from './documentStore.js';
 import { shift } from '@/seed/scenario';
+import { isFocusCombatEvent } from '@/seed/disasterScenarios';
 import { invalidateAllRuns } from '@/services/taskRuns';
 import {
   DEFAULT_ACTOR_ID,
@@ -166,7 +167,7 @@ export const useDemoStore = create<DemoState>()((set, get) => ({
     useDocumentStore.getState().markBusinessDataChanged(kind, id);
     // 业务数据变更旁路：指纹变化时自动推送态势报告（不替代 stale 标记）
     // 动态 import，避免 demoStore ↔ autoSituationReport ↔ factLookup 循环依赖
-    if (kind === 'event') {
+    if (kind === 'event' && isFocusCombatEvent(id)) {
       void import('@/services/autoSituationReport').then((m) => m.notifySituationDataChanged(id));
     }
   },
