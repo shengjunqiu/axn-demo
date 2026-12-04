@@ -54,12 +54,12 @@ for (const width of [320, 375, 390, 430]) {
 // 移动端方案二工作模式：智能体入口必须直接露在工具栏上，不能跟上传一起收进「输入工具」加号浮层。
 for (const width of [320, 390]) {
   test(`移动端应急专家按钮不藏进输入工具 ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
     await page.goto('/');
-    await page.evaluate(() => {
-      localStorage.setItem('anneng-demo:v1:demo', JSON.stringify({ __schema: 2, data: { designPlan: 'two', interactionMode: 'work' } }));
-    });
-    await page.reload();
+    await page.getByTestId('account-settings').click();
+    await page.getByRole('menuitem', { name: /^切换方案/ }).hover();
+    await page.getByRole('menuitem', { name: '方案二', exact: true }).click();
+    await page.locator('.axn-chat-mode-switch').getByText('工作模式', { exact: true }).click();
+    await page.setViewportSize({ width, height: 844 });
     const picker = page.getByTestId('composer-agent-picker');
     await expect(picker).toBeVisible();
     await expect(picker).toHaveAttribute('aria-label', '应急专家');

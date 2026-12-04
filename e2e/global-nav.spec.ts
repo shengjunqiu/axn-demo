@@ -116,6 +116,10 @@ test('改版方案二固定张明远，切换对话和工作模式控制全部�
   await expect(chips).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('anneng-demo:v1:demo') ?? '{}').data?.interactionMode)).toBe('work');
   await page.reload();
+  await expect(modes).toHaveCount(0);
+  await expect(page.locator('.axn-gs-account-name')).toHaveText('李雷');
+  await expect(chips).toHaveCount(2);
+  await switchPlan('方案二');
   await expect(modes.getByRole('radio', { name: '工作模式', exact: true })).toBeChecked();
   await expect(chips).toHaveCount(0);
   await expect(agentPicker).toBeVisible();
@@ -127,8 +131,11 @@ test('改版方案二固定张明远，切换对话和工作模式控制全部�
   // 自我介绍保留，但能力按钮不再出现在卡片里，而是横排展示在输入框上方
   await expect(page.getByTestId('agent-invite-choices')).toBeVisible();
   await expect(page.getByTestId('agent-invite-choices').locator('.axn-doc-choice-row')).toHaveCount(0);
-  await expect(page.getByTestId('agent-capability-bar')).toBeVisible();
-  await expect(page.getByTestId('agent-capability-bar').getByRole('button')).toHaveCount(3);
+  const capabilityBar = page.getByTestId('agent-capability-bar');
+  await expect(capabilityBar).toBeVisible();
+  const resourceOptions = AGENT_INVITATIONS.find(agent => agent.agentId === 'agent-resource')!.options;
+  await expect(capabilityBar.getByRole('button')).toHaveCount(resourceOptions.length);
+  for (const { label } of resourceOptions) await expect(capabilityBar.getByRole('button', { name: label, exact: true })).toBeVisible();
   await switchMode('对话模式');
   await expect(chips).toHaveCount(0);
   await expect(experts).toBeVisible();
@@ -202,15 +209,19 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('1. 新建对话 → 直接创建空白对话并激活（无弹窗，标注 vibe_1790652706390）', async ({ page }) => {
-  const before = await page.locator('.axn-gs-conversation').count();
+  const conversations = page.locator('.axn-gs-conversation');
+  const before = await conversations.count();
+  await page.getByRole('tab', { name: '执行日志' }).click();
   await newConversation(page);
-  await page.waitForTimeout(400);
-  const after = await page.locator('.axn-gs-conversation').count();
-  expect(after).toBe(before + 1);
+  await expect(conversations).toHaveCount(before + 1);
   await expect(page.locator('.axn-gs-conversation.is-active').first()).toContainText('新的对话');
-  // 对话区出现关联灾情选择，当前为未关联；未开始对话（无消息）时头部不显示事件标题（标注 vibe_1791303121889）
-  await expect(page.getByTestId('chat-link-incident')).toContainText('未关联事件');
+  await expect(page.locator('.axn-home')).toBeVisible();
+  await expect(page.getByRole('tab', { name: '执行日志' })).toHaveCount(0);
+  await expect(page.getByTestId('chat-link-incident')).toHaveAttribute('aria-description', '未关联灾情');
   await expect(page.getByTestId('header-event')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.axn-home')).toBeVisible();
+  await expect(page.locator('.axn-gs-conversation.is-active').first()).toContainText('新的对话');
 });
 
 test('2. 对话区内关联灾情 → 切换事件上下文与共享 session', async ({ page }) => {

@@ -49,6 +49,10 @@ interface SessionPersist {
   sessionByConversation: Record<string, string>;
 }
 
+function isDemoConversation(conversationId: string): boolean {
+  return conversationId.startsWith('conv-seed-');
+}
+
 /**
  * 刷新恢复（AC-025）：运行中/排队/重试中的任务在刷新后不可能继续执行，
  * 统一降级为可重试的失败态（不永远执行中），并在会话内插入系统提示。
@@ -65,7 +69,16 @@ function rehydrate(): SessionPersist {
       sessionByConversation: SEED_SESSION_BY_CONVERSATION,
     };
   }
+  const sessionByConversation = raw.sessionByConversation ?? SEED_SESSION_BY_CONVERSATION;
+  const demoSessionIds = new Set(Object.entries(sessionByConversation)
+    .filter(([conversationId]) => isDemoConversation(conversationId))
+    .map(([, sessionId]) => sessionId));
+
   for (const session of Object.values(raw.sessions)) {
+    // 旧版曾给每个空会话写入样例。只清理由样例生成器创建的消息和任务。
+    if (!demoSessionIds.has(session.sessionId)) {
+      session.messages = session.messages.filter(message => !message.messageId.startsWith(`${session.sessionId}-mock-m`));
+    }
     // waiting_upload 也算「等用户动手」的可持续状态：刷新后上传门还在，用户回来还能接着传件。
     session.messages = session.messages.map(message => message.documentWorkflow && !['completed', 'interrupted', 'waiting_input', 'waiting_upload'].includes(message.documentWorkflow.stage)
       ? { ...message, documentWorkflow: { ...message.documentWorkflow, stage: 'interrupted' } }
@@ -74,6 +87,7 @@ function rehydrate(): SessionPersist {
   const tasks: Record<string, AgentTask> = {};
   const interruptedBySession = new Map<string, number>();
   for (const [taskId, task] of Object.entries(raw.tasks ?? {})) {
+    if (task.intent === 'mock-trajectory' && !demoSessionIds.has(task.sessionId)) continue;
     const st = task.status as string;
     if (st === 'running' || st === 'queued' || st === 'retrying') {
       tasks[taskId] = {
@@ -122,7 +136,7 @@ function rehydrate(): SessionPersist {
     tasks,
     proposals: raw.proposals ?? {},
     sessionByEvent: raw.sessionByEvent ?? { [DEFAULT_EVENT_ID]: DEFAULT_SESSION_ID },
-    sessionByConversation: raw.sessionByConversation ?? SEED_SESSION_BY_CONVERSATION,
+    sessionByConversation,
   };
 }
 
@@ -186,8 +200,8 @@ interface SessionState {
   ensureSessionForEvent: (eventId: string) => string;
   /** 会话专属 session：消息按会话隔离；eventId 仅作为业务上下文（任务/来源解析）记录 */
   ensureSessionForConversation: (conversationId: string, eventId: string) => string;
-  /** 空会话首次打开时铺同一份 mock 对话与执行日志（纯展示，见 seed/mockTrajectory） */
-  seedSharedMockTrajectory: (sessionId: string) => void;
+  /** 首次打开预置演示会话时，填入示例对话和执行日志。 */
+  seedDemoTrajectory: (conversationId: string, sessionId: string) => void;
   switchSession: (sessionId: string) => void;
   appendMessage: (sessionId: string, msg: Omit<ChatMessage, 'messageId' | 'createdAt' | 'performedAt'>) => ChatMessage;
   updateDocumentWorkflow: (sessionId: string, messageId: string, workflow: NonNullable<ChatMessage['documentWorkflow']>) => void;
@@ -258,7 +272,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         invalidateAllRuns();
         set({ currentSessionId: existing });
       }
-      get().seedSharedMockTrajectory(existing);
+      get().seedDemoTrajectory(conversationId, existing);
       return existing;
     }
     // 关联事件只更新当前对话的业务上下文；session 身份和聊天记录始终保留。
@@ -273,7 +287,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         } },
         currentSessionId: existing,
       }));
-      get().seedSharedMockTrajectory(existing);
+      get().seedDemoTrajectory(conversationId, existing);
       return existing;
     }
     invalidateAllRuns();
@@ -286,11 +300,12 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       sessionByConversation: { ...s.sessionByConversation, [conversationId]: sessionId },
       currentSessionId: sessionId,
     }));
-    get().seedSharedMockTrajectory(sessionId);
+    get().seedDemoTrajectory(conversationId, sessionId);
     return sessionId;
   },
 
-  seedSharedMockTrajectory: (sessionId) => {
+  seedDemoTrajectory: (conversationId, sessionId) => {
+    if (!isDemoConversation(conversationId)) return;
     const session = get().sessions[sessionId];
     if (!session || session.messages.length > 0) return;
     const seeded = seedMockTrajectory(session.sessionId, session.eventId);
@@ -779,6 +794,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       tasks: {},
       proposals: {},
       sessionByEvent: { [DEFAULT_EVENT_ID]: DEFAULT_SESSION_ID },
+      sessionByConversation: SEED_SESSION_BY_CONVERSATION,
     });
     // 审查 M-10：重置必须连文书/审计/版本一并清空（FR-016）。
     useDocumentStore.getState().resetAll();

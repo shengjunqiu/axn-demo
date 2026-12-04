@@ -2,7 +2,7 @@
  * 快捷按钮目录：招标 §4 场景分类的唯一配置源。
  * 改主推 / 折叠 / 回环时优先改 quickActionCatalog.json。
  */
-import catalog from './quickActionCatalog.json';
+import catalog from './quickActionCatalog.json' with { type: 'json' };
 
 export type CatalogScenarioId = 'assistant' | 'situation' | 'forceDelivery' | 'rescueOps';
 export type CatalogActionKind = 'chat' | 'flow' | 'loop';

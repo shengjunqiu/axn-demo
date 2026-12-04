@@ -98,9 +98,10 @@ const initialGuide: DemoConfig['guideStepIndex'] = 0;
 /** 可持久化切片（函数与临时提示不落盘）。 */
 interface DemoPersist {
   actorId: string;
-  designPlan: DesignPlan;
   interactionMode: InteractionMode;
-  planOneActorId: string;
+  /** 兼容旧存档。旧版在方案二下将固定账号写入 actorId。 */
+  designPlan?: DesignPlan;
+  planOneActorId?: string;
   currentEventId: string;
   demoClock: string;
   pace: 'normal' | 'fast';
@@ -113,6 +114,8 @@ interface DemoPersist {
 }
 
 const demoPersisted = loadPersist<DemoPersist>('demo');
+const savedActorId = demoPersisted?.designPlan === 'two' ? demoPersisted.planOneActorId : demoPersisted?.actorId;
+const initialActorId = savedActorId && actorById.has(savedActorId) ? savedActorId : DEFAULT_ACTOR_ID;
 const persistedManualInput: unknown = demoPersisted?.manualFacts;
 const persistedManualFacts = (Array.isArray(persistedManualInput) ? persistedManualInput : []).filter(
   (entry): entry is ManualFactEntry => Boolean(entry) && typeof entry === 'object'
@@ -134,10 +137,10 @@ if (malformedManualFacts) {
 
   const contextSequenceValue = demoPersisted?.contextSequence ?? (demoPersisted?.waterOverride ? 2 : 1);
 export const useDemoStore = create<DemoState>()((set, get) => ({
-  actorId: demoPersisted?.designPlan !== 'two' && demoPersisted?.actorId && actorById.has(demoPersisted.actorId) ? demoPersisted.actorId : DEFAULT_ACTOR_ID,
-  designPlan: demoPersisted?.designPlan === 'two' ? 'two' : 'one',
+  actorId: initialActorId,
+  designPlan: 'one',
   interactionMode: demoPersisted?.interactionMode === 'work' ? 'work' : 'chat',
-  planOneActorId: demoPersisted?.planOneActorId && actorById.has(demoPersisted.planOneActorId) ? demoPersisted.planOneActorId : DEFAULT_ACTOR_ID,
+  planOneActorId: initialActorId,
   setDesignPlan: (designPlan) => {
     if (designPlan === get().designPlan) return;
     set(designPlan === 'two'
@@ -280,10 +283,8 @@ export const useDemoStore = create<DemoState>()((set, get) => ({
 // 状态变化即持久化（AC-025）
 useDemoStore.subscribe((state) => {
   schedulePersist('demo', {
-    actorId: state.actorId,
-    designPlan: state.designPlan,
+    actorId: state.designPlan === 'two' ? state.planOneActorId : state.actorId,
     interactionMode: state.interactionMode,
-    planOneActorId: state.planOneActorId,
     currentEventId: state.currentEventId,
     demoClock: state.demoClock,
     pace: state.pace,
@@ -293,7 +294,7 @@ useDemoStore.subscribe((state) => {
     waterOverride: state.waterOverride,
     contextVersions: state.contextVersions,
     contextSequence: state.contextSequence,
-  } as DemoPersist);
+  } satisfies DemoPersist);
 });
 
 export const DEMO_NAMESPACE = 'anneng-demo:v1';

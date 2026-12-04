@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDemoStore } from '@/store/demoStore';
 import { useConversationStore } from '@/store/conversationStore';
 import { useSessionStore } from '@/store/sessionStore';
@@ -46,16 +46,38 @@ describe('改版方案与模式', () => {
     expect(visible()).toHaveLength(5);
   });
 
-  it('持久化方案、模式和原账号；重置后回到默认方案一', () => {
+  it('方案二只在当前页面生效，保存方案一账号和方案二的对话/工作模式偏好', () => {
     const demo = useDemoStore.getState();
     demo.setActor('actor-demo-commander');
     demo.setDesignPlan('two');
     demo.setInteractionMode('work');
     flushPersist('demo');
-    expect(loadPersist('demo')).toMatchObject({
-      designPlan: 'two', interactionMode: 'work', actorId: 'actor-demo-duty', planOneActorId: 'actor-demo-commander',
-    });
+    const saved = loadPersist('demo');
+    expect(saved).toMatchObject({ interactionMode: 'work', actorId: 'actor-demo-commander' });
+    expect(saved).not.toHaveProperty('designPlan');
     resetDemoData();
     expect(useDemoStore.getState()).toMatchObject({ designPlan: 'one', interactionMode: 'chat', actorId: 'actor-demo-duty' });
+  });
+
+  it('旧方案二存档也从方案一打开，并恢复原账号', async () => {
+    flushPersist('demo');
+    const key = 'anneng-demo:v1:demo';
+    const previous = localStorage.getItem(key);
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        __schema: 2,
+        data: {
+          designPlan: 'two', interactionMode: 'work', actorId: 'actor-demo-duty', planOneActorId: 'actor-demo-lilei',
+        },
+      }));
+      vi.resetModules();
+      const { useDemoStore: restored } = await import('@/store/demoStore');
+      expect(restored.getState()).toMatchObject({
+        designPlan: 'one', actorId: 'actor-demo-lilei', planOneActorId: 'actor-demo-lilei', interactionMode: 'work',
+      });
+    } finally {
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
   });
 });
