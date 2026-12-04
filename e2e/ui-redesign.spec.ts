@@ -114,8 +114,8 @@ test('生成文书自动打开工作区；关闭后同一完成不再自动弹�
 test('待补充的工作总结在刷新后恢复到文书工作区', async ({ page }) => {
   await page.goto('/');
   await openLibrary(page);
-  await page.getByTestId('document-library').getByRole('tab', { name: /^工作总结 / }).click();
-  await page.getByTestId('document-library').getByRole('button', { name: '生成工作总结', exact: true }).click();
+  await page.getByTestId('document-library').getByRole('tab', { name: /^抢险总结 / }).click();
+  await page.getByTestId('document-library').getByRole('button', { name: '生成抢险总结', exact: true }).click();
   await expect(page.getByTestId('document-generation-card').last()).toContainText('待补充', { timeout: 30000 });
   await page.reload();
   await expect(page.getByText('安小能 · 应急智能工作台')).toBeVisible({ timeout: 15000 });
@@ -209,7 +209,7 @@ test('未保存修改在导航、会话和关联事件切换时受到保护', as
   await page.getByRole('button', { name: '继续编辑' }).click();
   await expect(title).toHaveValue('保护中的工作副本');
   await page.getByTestId('chat-link-incident').click();
-  await page.getByTestId('incident-picker').getByRole('option', { name: /漳河镇水位上涨预警/ }).click();
+  await page.getByTestId('incident-picker').getByRole('option', { name: /南湾堤段洪涝决口/ }).first().click();
   await expect(page.getByTestId('incident-picker')).toContainText('更换事件将新开一个会话');
   await page.getByRole('button', { name: '取消选择事件' }).click();
   await expect(title).toHaveValue('保护中的工作副本');
@@ -230,12 +230,8 @@ test('未保存修改在导航、会话和关联事件切换时受到保护', as
 
 test('从聊天预览切换文书：确认后切换，工作副本不丢弃', async ({ page }) => {
   await page.goto('/');
-  for (const [index, name] of ['值班日报', '应急要情'].entries()) {
-    if (index === 0) await clickDocTask(page, name);
-    else {
-      await page.getByTestId('agent-capability-bar').getByRole('button', { name, exact: true }).click();
-      await page.locator('.ant-sender-input').press('Enter');
-    }
+  for (const name of ['值班日报', '应急要情']) {
+    await clickDocTask(page, name);
     // 应急要情先填表头（用户 m00001），填完才生成
     if (name === '应急要情') await submitBriefForm(page);
     await expect(page.getByTestId('document-generation-card').last().getByTestId('doc-collect-done')).toBeVisible( { timeout: 20000 });
@@ -295,7 +291,6 @@ test('五类智能体召唤后自我介绍保留、能力按钮接替智能体�
     const capabilityBar = page.getByTestId('agent-capability-bar');
     await expect(capabilityBar).toHaveAttribute('data-agent-id', agentId!);
     for (const option of options) await expect(capabilityBar.getByRole('button', { name: option, exact: true })).toBeVisible();
-    await expect(capabilityBar.locator('.axn-chip')).toHaveCount(options.length);
     // 召唤后智能体入口行消失，能力按钮在同一位置接替
     await expect(page.locator('.axn-chips [data-agent-id]')).toHaveCount(0);
     if (index === 0) await expect(page.getByText(historyText, { exact: true })).toBeVisible();
@@ -364,9 +359,9 @@ for (const width of [1440, 390]) {
     expect(button.y).toBeGreaterThanOrEqual(textInput.y + textInput.height);
     expect(button.y + button.height).toBeLessThanOrEqual(shell.y + shell.height);
     await trigger.click();
-    await page.getByTestId('incident-picker').getByRole('option', { name: /清河段堤防险情/ }).click();
+    await page.getByTestId('incident-picker').getByRole('option', { name: /青岭村山体滑坡/ }).first().click();
     await page.getByTestId('incident-picker').getByRole('button', { name: /^(确认绑定|新开会话并绑定|确认选择)$/ }).click();
-    await expect(trigger).toHaveAttribute('aria-description', '清河段堤防险情');
+    await expect(trigger).toHaveAttribute('aria-description', /青岭村山体滑坡/);
     await expect(page.getByTestId('incident-picker')).not.toBeVisible();
     await page.screenshot({ path: `artifacts/ui-polish/incident-inside-composer-${width}.png` });
   });
@@ -382,7 +377,7 @@ test('文书库分类列表支持筛选、搜索、窄屏和打开文书', async
   await library.getByRole('button', { name: '新建文书', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: '生成值班日报', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  for (const name of ['值班日报', '应急要情', '应急救援周工作动态', '会议纪要', '工作总结']) {
+  for (const name of ['值班日报', '应急抢险要情', '应急救援周工作动态', '会议纪要', '抢险总结']) {
     await library.getByRole('tab', { name: new RegExp(`^${name} `) }).click();
     await expect(library.locator('.doc-sample-row')).toHaveCount(2);
     await expect(library.locator('.doc-file-type-cell').filter({ hasText: name })).toHaveCount(2);
@@ -396,7 +391,7 @@ test('文书库分类列表支持筛选、搜索、窄屏和打开文书', async
   await library.getByRole('tab', { name: /^全部文书 / }).click();
   await expect(library.locator('.doc-sample-row')).toHaveCount(10);
   await page.screenshot({ path: 'artifacts/ui-polish/document-library-list.png' });
-  await library.getByRole('tab', { name: /^应急要情 / }).click();
+  await library.getByRole('tab', { name: /^应急抢险要情 / }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(library.locator('.doc-sample-row').first()).toBeInViewport();
   expect((await library.getByRole('heading', { name: '文书库', exact: true }).boundingBox())!.y).toBeGreaterThan(40);

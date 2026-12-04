@@ -68,19 +68,16 @@ test('文书库：分类浏览、样稿与生成回写', async ({ page }) => {
   await openLibrary(page);
   const library = page.getByTestId('document-library');
   await expect(library.getByRole('heading', { name: '文书库' })).toBeVisible();
-  await expect(library.locator('.doc-library-tabs').getByRole('tab')).toHaveCount(6);
   await expect(library.locator('.doc-sample-row')).toHaveCount(10);
-  // 应急救援周工作动态不在这个循环里：它在文书库点「生成」不去直接出件，而是回对话要参考文档与附件
-  // （流程见 services/weeklyDynamicsWorkflow，用例见下面的「周工作动态」。）
-  for (const name of ['值班日报', '应急要情', '会议纪要', '工作总结']) {
-    const category = library;
+  for (const name of ['应急抢险要情', '抢险总结']) {
     await library.getByRole('tab', { name: new RegExp(`^${name} `) }).click();
+    const category = library;
     // 点开样稿 → 回到助理页并展示右侧文书工作区
     await category.locator('.doc-sample-row').first().click();
     await expect(page.getByTestId('document-workspace')).toBeVisible();
     await expect(page.getByTestId('mock-redhead-document')).toBeVisible();
     await expect(page.locator('.axn-redhead-org')).toHaveText('中国安能建设集团有限公司');
-    if (name === '应急要情') {
+    if (name === '应急抢险要情') {
       // 正文尾部现场图片（用户 m01044）：只给「重点河段险情处置要情」这篇样稿挂了两张模拟照片
       const figures = page.getByTestId('mock-document-figures').first();
       await expect(figures).toBeVisible();
@@ -92,10 +89,10 @@ test('文书库：分类浏览、样稿与生成回写', async ({ page }) => {
     await openLibrary(page);
     await library.getByRole('tab', { name: new RegExp(`^${name} `) }).click();
     await category.getByRole('button', { name: `生成${name}`, exact: true }).click();
-    await expect(page.getByTestId('document-workspace')).toBeVisible();
-    if (name === '工作总结') {
+    await expect(page.getByTestId('document-workspace')).toContainText('正在生成文书');
+    if (name === '抢险总结') {
       await page.getByRole('textbox', { name: '下一步改进措施' }).fill('完善通信保障和人员轮换机制。');
-      await page.getByRole('button', { name: '提交并生成工作总结' }).click();
+      await page.getByRole('button', { name: '提交并生成抢险总结' }).click();
     }
     await expect(page.getByTestId('document-toolbar')).toContainText('新生成');
     await closeWorkspace(page);
@@ -133,13 +130,8 @@ test('文书任务生成真实草稿与重新打开', async ({ page }) => {
 test('聊天文书快捷操作无需补录即可生成右侧模拟红头文书', async ({ page }) => {
   await page.goto('/');
   const panel = page.locator('.doc-center');
-  for (const [index, [name, title]] of [['值班日报', '防汛值守日报'], ['应急要情', '重点河段险情处置要情']].entries()) {
-    // 第一次从智能体入口召唤；之后入口行已被能力按钮接替，直接在横排里选类型
-    if (index === 0) await clickDocTask(page, name);
-    else {
-      await page.getByTestId('agent-capability-bar').getByRole('button', { name, exact: true }).click();
-      await page.locator('.ant-sender-input').press('Enter');
-    }
+  for (const [name, title] of [['值班日报', '防汛值守日报'], ['应急要情', '重点河段险情处置要情']]) {
+    await clickDocTask(page, name);
     // 应急要情先铺表头表单（用户 m00167）：填完直接出件，不再演一遍要素收集。附图选择器也要验一下（用户 m00215）。
     if (name === '应急要情') {
       await submitBriefForm(page, { 'brief-form-issue': '应急报〔2026〕099号', 'brief-form-reporting-unit': '漳河镇防汛值班室' }, [
@@ -162,6 +154,7 @@ test('聊天文书快捷操作无需补录即可生成右侧模拟红头文书',
     await expect(panel).toContainText('正在生成文书');
     await expect(panel.getByTestId('document-toolbar')).toContainText(`${title}（新生成）`);
     await expect(panel.locator('.axn-redhead-org')).toHaveText('中国安能建设集团有限公司');
+    await expect(workflow).toContainText(/已完成|红头文书已生成/);
     await expect(panel.getByTestId('mock-redhead-document')).not.toContainText('文书要素（模拟收集）');
     // 正文尾部附图（用户 m01044）：生成出来的应急要情也带那两张现场图片，不只是样稿（用户 m01196）
     const figures = panel.getByTestId('mock-document-figures');

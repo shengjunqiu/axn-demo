@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button, Modal } from 'antd';
 import { Check, MapPin, Search, X } from 'lucide-react';
-import { factText, incidents } from '@/seed/scenario';
+import { factText, incidents, scenario } from '@/seed/scenario';
 import ChatNotice from './ChatNotice';
 import './composer-skill.css';
 
@@ -25,7 +25,7 @@ export default function IncidentPicker({ open, value, taskLabel, hasUnsavedChang
   const confirmRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const rows = useMemo(() => incidents.map(incident => ({
+  const rows = useMemo(() => [...scenario.incidents, ...incidents].map(incident => ({
     id: incident.eventId, title: factText(incident.factRefs.title), time: factText(incident.factRefs.occurredAt),
   })).sort((a, b) => b.time.localeCompare(a.time)), []);
   const keyword = query.trim().toLowerCase();

@@ -123,7 +123,7 @@ describe('document revision trust chain', () => {
     expect(refreshed.snapshot.derived.candidate_people_count.value).toBe(36);
     expect(JSON.stringify(refreshed.working.content)).toContain('用户核实记录');
     expect(JSON.stringify(refreshed.working.content)).toContain('fact-obs-water-006-observedAt');
-    const text = JSON.stringify(renderRevision(pass(id)));
+    const text = renderRevision(pass(id)).sections.flatMap(section => section.paragraphs).join(' ');
     expect(text).toContain('42.35'); expect(text).toContain('36'); expect(text).not.toContain('64');
     expect(JSON.stringify(store().getRevision(rev.revisionId)!.sourceSnapshot)).toBe(original);
   });

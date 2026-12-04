@@ -1,6 +1,7 @@
 node_modules
 dist
 artifacts
+outputs
 playwright-report
 test-results
 coverage
@@ -8,3 +9,6 @@ coverage
 *.tsbuildinfo
 .DS_Store
 dist-single
+.env
+.env.*
+!.env.example

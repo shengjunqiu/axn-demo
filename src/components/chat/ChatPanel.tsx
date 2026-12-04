@@ -11,6 +11,10 @@ import { formatSize } from '@/shared/format';
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
+import { buildEventSwitchBriefing } from '@/services/eventSwitchBriefing';
+import { scheduleAutoSituationReport } from '@/services/autoSituationReport';
+import { dispatchAgentUtterance } from '@/services/agentUtterance';
+import AgentReplyBody from './AgentReplyBody';
 import { useSessionTasks } from '@/hooks/useSessionTasks';
 import {
   ArrowUp,
@@ -61,7 +65,7 @@ import './chat.css';
 const { Text } = Typography;
 
 export interface ChatPanelProps {
-  onOpenDrawer: (target: 'resource' | 'knowledge') => void;
+  onOpenDrawer?: (target: 'resource' | 'knowledge', options?: { tab?: 'list' | 'map' }) => void;
   compact?: boolean;
 }
 
@@ -109,7 +113,7 @@ function PlainReply({ text, createdAt, sessionId, messageId }: { text: string; c
 /** 五类智能体共用的功能选择区。文书入口保留已有测试定位。 */
 function AgentInviteChoices({ agentId, options, hint, disabled, onPick, showOptions = true }: {
   agentId?: string;
-  options: { label: string; task: string }[];
+  options: readonly { label: string; task: string }[];
   hint: string;
   disabled: boolean;
   onPick: (task: string, label: string) => void;
@@ -132,7 +136,7 @@ function AgentInviteChoices({ agentId, options, hint, disabled, onPick, showOpti
   );
 }
 
-export default function ChatPanel({ onOpenDrawer, compact = false }: ChatPanelProps) {
+export default function ChatPanel({ onOpenDrawer = () => {}, compact = false }: ChatPanelProps) {
   const { token } = theme.useToken();
   const { message } = AntdApp.useApp();
   const currentEventId = useDemoStore((s) => s.currentEventId);
@@ -371,6 +375,13 @@ export default function ChatPanel({ onOpenDrawer, compact = false }: ChatPanelPr
       void submitWorkSummaryImprovement(session.sessionId, waitingSummary.messageId, text);
       return;
     }
+    if (dispatchAgentUtterance({
+      sessionId: session.sessionId,
+      eventId: session.eventId,
+      text,
+      scope,
+      onOpenKnowledge: () => onOpenDrawer('knowledge'),
+    })) return;
     if (/生成.*工作总结|工作总结.*生成/.test(text)) {
       void generateWorkSummary(session.sessionId, text);
       return;
@@ -392,6 +403,18 @@ export default function ChatPanel({ onOpenDrawer, compact = false }: ChatPanelPr
     const demo = useDemoStore.getState();
     if (agentId && !canAccessAgent(demo.actorId, agentId, demo)) return;
     if (await requestEventBeforeTask(text, () => { void handleQuickTask(text, agentId, label, displayText); }, agentId, label)) return;
+    if (dispatchAgentUtterance({
+      sessionId: session.sessionId,
+      eventId: session.eventId,
+      text,
+      scope,
+      onOpenKnowledge: () => onOpenDrawer('knowledge'),
+    })) {
+      const messageId = activeBarMessageRef.current;
+      if (messageId) setDismissedBarMessageId(messageId);
+      barRunRef.current = null;
+      return;
+    }
     if (text === '生成工作总结') {
       if (session && !busy) await generateWorkSummary(session.sessionId, text);
       return;
@@ -508,6 +531,19 @@ export default function ChatPanel({ onOpenDrawer, compact = false }: ChatPanelPr
       const newSessionId = useSessionStore.getState().sessionByConversation[updated.id];
       if (agentId && newSessionId) summonAgentInConversation(newSessionId, agentId);
       message.success('已新开会话并关联事件，原会话已保留');
+    }
+    const linkedSessionId = useSessionStore.getState().sessionByConversation[updated.id];
+    if (linkedSessionId && updated.eventId && !updated.eventId.startsWith('evt-blank-')) {
+      const linkedSession = useSessionStore.getState().sessions[linkedSessionId];
+      useSessionStore.getState().appendMessage(linkedSessionId, {
+        sessionId: linkedSessionId,
+        role: 'assistant',
+        kind: 'text',
+        text: buildEventSwitchBriefing(updated.eventId, linkedSession),
+        taskId: null,
+        eventBriefingEventId: updated.eventId,
+      });
+      scheduleAutoSituationReport(linkedSessionId, updated.eventId, 'event_link', 0);
     }
     afterLink?.();
   };
@@ -791,7 +827,17 @@ export default function ChatPanel({ onOpenDrawer, compact = false }: ChatPanelPr
         };
       }
       return { key: m.messageId, role: 'ai', content: m.text ?? '', avatar: AVATAR,
-        contentRender: () => <PlainReply text={m.text ?? ''} createdAt={m.createdAt} sessionId={m.sessionId} messageId={m.messageId} />,
+        contentRender: () => (
+          <AgentReplyBody
+            message={m}
+            active={session?.messages.at(-1)?.messageId === m.messageId}
+            busy={busy}
+            onReply={(value) => { void handleSend(value); }}
+            onTask={(prompt) => { void handleQuickTask(prompt); }}
+            onOpenDrawer={onOpenDrawer}
+            fallback={<PlainReply text={m.text ?? ''} createdAt={m.createdAt} sessionId={m.sessionId} messageId={m.messageId} />}
+          />
+        ),
       };
     });
     // 应急要情的表头表单就是会话流里的一个气泡（用户 m00167）：填完整条流往下接生成气泡。

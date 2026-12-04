@@ -88,6 +88,8 @@ function artifactText(payload: TaskArtifactPayload): string {
       return 'qa hits';
     case 'proposal':
       return `proposal ${payload.version}`;
+    case 'scenario_sections':
+      return `${payload.sections.length} sections`;
     case 'document':
       return `draft "${payload.title}"`;
     case 'clarification':

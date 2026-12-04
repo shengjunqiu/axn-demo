@@ -1,8 +1,15 @@
+import { disasterKnowledgeChunks, isFocusCombatEvent } from './disasterScenarios';
 import rawScenario from '@/fixtures/scenario.json';
+import {
+  vueWorkspaceFacts,
+  vueWorkspaceIncidents,
+  vueWorkspaceSources,
+} from '@/seed/vueWorkspaceEvents';
 
 /**
  * scenario.json 的最小类型镜像。种子结构以 fixtures 文件为准；
  * 这里只做一次性收窄，不做运行时校验（模拟原型，种子受版本管理）。
+ * Vue 原型建设场景事件由 vueWorkspaceEvents 并入 incidents/facts/sources，供关联灾情下拉展示。
  */
 export interface FixtureScope {
   kind: 'event' | 'organization' | 'shift' | 'demo_configuration';
@@ -261,8 +268,11 @@ export const DEMO_CLOCK = demoMeta.demoClock;
 export const actors = scenario.actors;
 export const actorById = new Map(actors.map((a) => [a.actorId, a]));
 
-export const incidents = scenario.incidents;
-export const incidentById = new Map(incidents.map((i) => [i.eventId, i]));
+const allIncidents = [...scenario.incidents, ...vueWorkspaceIncidents];
+/** 全量查找含历史事件和新增实战场景。 */
+export const incidentById = new Map(allIncidents.map((i) => [i.eventId, i]));
+/** 三类实战场景的各阶段，供灾情库使用。 */
+export const incidents = allIncidents.filter(i => isFocusCombatEvent(i.eventId));
 
 export const shift = scenario.shift;
 export const teams = scenario.teams;
@@ -273,7 +283,7 @@ export const station = scenario.station;
 export const waterObservations = scenario.waterObservations;
 export const observationById = new Map(waterObservations.map((o) => [o.observationId, o]));
 
-export const knowledgeChunks = scenario.knowledgeChunks;
+export const knowledgeChunks = [...scenario.knowledgeChunks, ...disasterKnowledgeChunks];
 export const knowledgeById = new Map(knowledgeChunks.map((k) => [k.chunkId, k]));
 
 export const templates = scenario.templates;
@@ -288,11 +298,11 @@ export const negativeContentExamples = scenario.negativeContentExamples;
 export const expectedChecks = scenario.expectedChecks;
 
 export const factById: ReadonlyMap<string, FixtureFact> = new Map(
-  scenario.facts.map((f) => [f.factId, f]),
+  [...scenario.facts, ...vueWorkspaceFacts].map((f) => [f.factId, f]),
 );
 
 export const sourceById: ReadonlyMap<string, FixtureSource> = new Map(
-  scenario.sources.map((s) => [s.sourceRecordId, s]),
+  [...scenario.sources, ...vueWorkspaceSources].map((s) => [s.sourceRecordId, s]),
 );
 
 export function getFact(factId: string): FixtureFact | undefined {
